@@ -1,6 +1,9 @@
 import os
+import hashlib
 import re
 import sys
+import tempfile
+import threading
 import time
 import traceback
 import numpy as np
@@ -30,6 +33,17 @@ except Exception:
 
 _model = None
 _libs_loaded = False
+
+# Keep voice-design generation repeatable across chunks, retries, and sessions.
+# Auditions can still choose a different voice by passing an explicit seed.
+DEFAULT_VOICE_SEED = 42
+VOICE_ANCHOR_TEXT = (
+    "The morning light came through the window as I poured my coffee, checked "
+    "the time, and listened to the rain starting softly outside."
+)
+_VOICE_ANCHOR_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "voice_anchors")
+_voice_anchor_lock = threading.Lock()
+_generation_lock = threading.Lock()
 
 VALID_OMNIVOICE_INSTRUCTS = {
     "american accent", "australian accent", "british accent", "canadian accent",
@@ -310,9 +324,9 @@ def group_sentences(sentences, sentences_per_chunk=1):
 def set_seed(seed):
     """Seed all RNGs OmniVoice draws from so generation is reproducible.
 
-    OmniVoice has no `seed` argument; its per-sentence voice variation comes
-    from random sampling during decoding. Seeding torch right before each
-    generate() call locks the sampled voice to a fixed, repeatable result.
+    OmniVoice has no `seed` argument. Seeding immediately before each
+    generate() call makes the same text and settings repeatable. A reference
+    clip is still the strongest way to keep timbre consistent across texts.
     """
     if seed is None:
         return
@@ -332,9 +346,6 @@ def generate_audio(text, ref_audio=None, ref_text=None, instruct=None, speed_val
         if status_cb:
             status_cb("Synthesizing sentence... (takes a moment on CPU)")
 
-        # Re-seed before every sentence so each sentence gets the same voice.
-        set_seed(seed)
-
         # pad_duration=0.0 stops OmniVoice prepending 100ms of dead air before
         # the breath; finalize_omnivoice_output() adds clean padding instead.
         kwargs = {"speed": speed_val, "num_step": num_step, "pad_duration": 0.0, "fade_duration": 0.02}
@@ -347,7 +358,14 @@ def generate_audio(text, ref_audio=None, ref_text=None, instruct=None, speed_val
             kwargs["instruct"] = filter_instruct(instruct)
 
         print(f"[VoiceCore] Synthesizing: '{text}'")
-        out_list = _model.generate(text=text, **kwargs)
+        # Sampling and generation can run on different UI worker threads. Keep
+        # reseeding and decoding together so an audition cannot change the seed
+        # partway through another chunk's generation.
+        with _generation_lock:
+            if seed is None and not ref_audio:
+                seed = DEFAULT_VOICE_SEED
+            set_seed(seed)
+            out_list = _model.generate(text=text, **kwargs)
         if out_list and len(out_list) > 0:
             return out_list[0]
     except Exception as e:
@@ -357,11 +375,60 @@ def generate_audio(text, ref_audio=None, ref_text=None, instruct=None, speed_val
     return None
 
 
+def get_voice_anchor(instruct, status_cb=None):
+    """Keep one generated speaker per profile, including across app restarts.
+
+    A fixed seed alone cannot preserve speaker identity for different text.
+    Generate a short reference once, then reuse its audio and known transcript.
+    """
+    instruct = ", ".join(sorted(set(filter_instruct(instruct).split(", "))))
+    cache_key = hashlib.sha256(
+        f"v1|{DEFAULT_VOICE_SEED}|{instruct}|{VOICE_ANCHOR_TEXT}".encode("utf-8")
+    ).hexdigest()
+    anchor_path = os.path.join(_VOICE_ANCHOR_DIR, f"voice_{cache_key}.wav")
+    with _voice_anchor_lock:
+        if os.path.isfile(anchor_path):
+            try:
+                if sf.info(anchor_path).frames > 0:
+                    return anchor_path
+            except (OSError, RuntimeError):
+                pass  # Rebuild an incomplete or unreadable generated cache file.
+
+        if status_cb:
+            status_cb("Creating a reusable generated voice...")
+        audio_np = generate_audio(
+            VOICE_ANCHOR_TEXT, instruct=instruct, seed=DEFAULT_VOICE_SEED,
+            num_step=32, status_cb=status_cb,
+        )
+        if audio_np is None:
+            raise RuntimeError("OmniVoice returned empty audio for the generated voice.")
+        sample_rate = getattr(_model, "sampling_rate", 24000)
+        audio_np = finalize_omnivoice_output(audio_np, sample_rate)
+        os.makedirs(_VOICE_ANCHOR_DIR, exist_ok=True)
+        # Publish only complete WAVs so interrupted writes aren't reused on resume.
+        with tempfile.NamedTemporaryFile(dir=_VOICE_ANCHOR_DIR, suffix=".wav", delete=False) as temp_file:
+            temp_path = temp_file.name
+        try:
+            sf.write(temp_path, audio_np, sample_rate, subtype="PCM_16")
+            os.replace(temp_path, anchor_path)
+        finally:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+        return anchor_path
+
+
 def synthesize_audio(text, out_path, voice=None, ref_audio_path=None, ref_text=None, speed=1.0, num_step=32, seed=None, status_cb=None, stop_event=None, prepare_ref=True):
     temp_ref = prepare_ref_audio(ref_audio_path) if prepare_ref else ref_audio_path
+    cleanup_ref = temp_ref if prepare_ref else None
     try:
         raw_instruct = OMNIVOICE_PRESETS.get(voice.lower(), voice) if voice else OMNIVOICE_PRESETS["alba"]
         instruct = filter_instruct(raw_instruct)
+        if not temp_ref and seed is None:
+            # Production chunks/subtitles share a cached generated speaker.
+            # An explicit seed is an audition and keeps direct voice design.
+            temp_ref = get_voice_anchor(instruct, status_cb=status_cb)
+            ref_text = VOICE_ANCHOR_TEXT
+            seed = DEFAULT_VOICE_SEED
         # When a reference clip is supplied we are cloning, so the preset instruct
         # must not be sent (ref_audio + instruct are mutually exclusive modes).
         audio_np = generate_audio(
@@ -382,8 +449,8 @@ def synthesize_audio(text, out_path, voice=None, ref_audio_path=None, ref_text=N
         sf.write(out_path, audio_np, sample_rate)
         return True
     finally:
-        if prepare_ref and temp_ref and os.path.exists(temp_ref):
+        if cleanup_ref and os.path.exists(cleanup_ref):
             try:
-                os.remove(temp_ref)
+                os.remove(cleanup_ref)
             except OSError:
                 pass

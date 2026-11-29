@@ -46,7 +46,9 @@ OmniVoice Studio features a simple, single-click setup and launch process:
 
 ## 🎯 Getting One Consistent Voice (Sample → Save → Generate)
 
-The built-in preset voices are *generated*, not fixed recordings — so left alone, the timbre drifts from sentence to sentence. To lock in a single voice for an entire audiobook, use the **audition workflow**:
+The built-in preset voices are *generated*, not fixed recordings. Without reference audio, audiobook generation and dubbing automatically create one voice for the selected profile and reuse it for every chunk or subtitle. This generated reference is cached in `voice_anchors/` and reused on retries, resume, and later sessions; you do not need to supply a recording. A fixed seed alone does not keep the same speaker across different text.
+
+To choose a particular voice yourself, use the **audition workflow**:
 
 1. Select **Generate** in Voice Settings, then click **🔊 Sample** — Plays a short clip in a brand-new **random voice** every time you click it. Adjust the Voice Profile (gender, age, pitch, accent) and Steps first if you want to steer the general character, then keep clicking **Sample** until you hear a voice you like. The small **`⏹`** button beside it stops playback early.
 2. **💾 Save Sample** — When you like the voice you just heard, click this. It saves that exact clip as **`saved_voice.wav`** in your output folder, sets it as the **Reference Audio**, and selects **Clone**.

@@ -16,10 +16,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 # Import speech synthesis core
 import VoiceCore
 
-SAMPLE_TEXT = (
-    "The morning light came through the window as I poured my coffee, checked "
-    "the time, and listened to the rain starting softly outside."
-)
+SAMPLE_TEXT = VoiceCore.VOICE_ANCHOR_TEXT
 
 VOICE_DESIGN_OPTIONS = {
     "Gender": ["", "female", "male"],
