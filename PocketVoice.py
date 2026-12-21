@@ -30,7 +30,7 @@ class PocketVoice:
             if not self.model.has_voice_cloning:
                 raise ValueError(
                     "Pocket TTS cloning requires access at huggingface.co/kyutai/pocket-tts. "
-                    "Accept the model terms, sign in with hf auth login, and restart the studio."
+                    "Accept the terms, then use Hugging Face in the studio or hf auth login in the CLI."
                 )
             status_cb("Preparing Pocket TTS voice from reference audio...")
             self.voice_state = self.model.get_state_for_audio_prompt(Path(reference_audio), truncate=True)

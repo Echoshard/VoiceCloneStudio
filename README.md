@@ -16,9 +16,9 @@ Voice Clone Studio features a simple, single-click setup and launch process:
    - Query your GPU hardware/drivers and install the optimal matching CUDA-accelerated (`cu130`, `cu128`, `cu126`, `cu124`, `cu121`, `cu118`) or CPU-only PyTorch build with automatic fallback.
    - Download and configure isolated **FFmpeg** bin utilities in the project directory.
    - Install OmniVoice 0.2.1, Pocket TTS 4.0.1, and the document and audio libraries.
-   - Perform a quick model verification and launch the desktop interface.
+   - Launch the desktop interface. Each engine downloads its model on first use.
 2. If you ever change GPU drivers or want to reconfigure your PyTorch installation, simply run **`reinstall_gpu_torch.bat`**.
-3. Existing installs pick up the new engine the next time you run the launcher. Pocket TTS downloads its model on first use.
+3. Existing installs pick up the new engine the next time you run the launcher.
 
 ---
 
@@ -29,7 +29,9 @@ Voice Clone Studio features a simple, single-click setup and launch process:
 
 With either engine, **Clone** accepts WAV or MP3. **Clip 30s** makes a shorter reference when needed. **Sample** previews the current voice, and **Save Sample** writes `saved_voice.wav` to the output folder and selects it as the clone reference.
 
-For Pocket TTS cloning, accept the [Kyutai model terms](https://huggingface.co/kyutai/pocket-tts), run `.venv\Scripts\hf.exe auth login` from the project directory, then restart the studio. The built-in presets can also run with the public model weights.
+Before the first download, paste a [Hugging Face read token](https://huggingface.co/settings/tokens) into the studio prompt or continue without a token for public models. For Pocket TTS cloning, first accept the [Kyutai model terms](https://huggingface.co/kyutai/pocket-tts) with the same account. The **Hugging Face** button lets you sign in or replace your token later.
+
+The Hugging Face library saves the token locally in the studio's ignored `models/` folder by default. The GUI and CLI share this login. Keep that folder private when copying the project.
 
 ## Generate and Resume
 

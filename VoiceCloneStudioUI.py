@@ -39,6 +39,119 @@ VOICE_DESIGN_OPTIONS = {
 }
 
 
+def needs_download_prompt(engine, cloning):
+    from huggingface_hub import constants, get_token
+
+    if constants.HF_HUB_OFFLINE or get_token():
+        return False
+    cache = Path(constants.HF_HUB_CACHE)
+    if engine == OMNIVOICE:
+        return not any((cache / "models--k2-fsa--OmniVoice/snapshots").glob("*/model.safetensors"))
+    repos = ["kyutai--pocket-tts"]
+    if not cloning:
+        repos.append("kyutai--pocket-tts-without-voice-cloning")
+    pattern = f"*/languages/{PocketVoice.MODEL_NAME}/model.safetensors"
+    return not any(
+        path.is_file() for repo in repos
+        for path in (cache / f"models--{repo}" / "snapshots").glob(pattern)
+    )
+
+
+class HuggingFaceDialog(tk.Toplevel):
+    def __init__(self, parent, download=False, cloning=False):
+        super().__init__(parent)
+        self.accepted = False
+        self.busy = False
+        self.title("Hugging Face")
+        self.transient(parent)
+        self.resizable(False, False)
+        self.protocol("WM_DELETE_WINDOW", self.cancel)
+        self.bind("<Escape>", self.cancel)
+        self.bind("<Return>", self.submit)
+        body = ttk.Frame(self, style="Card.TFrame", padding=18)
+        body.pack(fill="both", expand=True)
+        title = "Before downloading the model" if download else "Hugging Face access"
+        ttk.Label(body, text=title, style="CardTitle.TLabel").pack(anchor="w")
+        message = (
+            "For Pocket TTS cloning, accept the model terms and paste a read token from the same account."
+            if cloning else
+            "Public models work without a token. For Pocket TTS cloning, accept the model terms and use a read token."
+        )
+        ttk.Label(body, text=message, wraplength=440, style="Body.TLabel").pack(anchor="w", pady=10)
+        links = ttk.Frame(body, style="Card.TFrame")
+        links.pack(anchor="w")
+        for label, url in (
+            ("Pocket TTS terms", "https://huggingface.co/kyutai/pocket-tts"),
+            ("Create read token", "https://huggingface.co/settings/tokens"),
+        ):
+            ttk.Button(links, text=label, command=lambda link=url: webbrowser.open(link)).pack(side="left", padx=(0, 6))
+        ttk.Label(body, text="Hugging Face access token", style="Body.TLabel").pack(anchor="w", pady=(16, 4))
+        self.entry = ttk.Entry(body, show="*", width=52, exportselection=False)
+        self.entry.pack(fill="x")
+        self.feedback = ttk.Label(body, style="Info.TLabel", wraplength=440,
+                                  text="Saving verifies the token and stores it in the local Hugging Face cache.")
+        self.feedback.pack(anchor="w", pady=(6, 16))
+        actions = ttk.Frame(body, style="Card.TFrame")
+        actions.pack(fill="x")
+        self.save = ttk.Button(actions, text="Save and continue" if download else "Save token",
+                               style="Success.TButton", command=self.submit)
+        self.save.pack(side="right")
+        ttk.Button(actions, text="Cancel", command=self.cancel).pack(side="left")
+        if download:
+            ttk.Button(actions, text="Try without token", command=self.skip).pack(side="left", padx=6)
+        self.update_idletasks()
+        x = parent.winfo_rootx() + (parent.winfo_width() - self.winfo_reqwidth()) // 2
+        y = parent.winfo_rooty() + (parent.winfo_height() - self.winfo_reqheight()) // 2
+        self.geometry(f"+{max(0, x)}+{max(0, y)}")
+        self.grab_set()
+        self.entry.focus_set()
+
+    def cancel(self, event=None):
+        if not self.busy:
+            self.destroy()
+
+    def skip(self):
+        if not self.busy:
+            self.accepted = True
+            self.destroy()
+
+    def submit(self, event=None):
+        if self.busy:
+            return
+        token = self.entry.get().strip()
+        if not token.startswith("hf_") or any(char.isspace() for char in token):
+            self.feedback.configure(text="Paste a personal access token beginning with hf_.")
+            return
+        self.busy = True
+        self.entry.delete(0, "end")
+        self.entry.configure(state="disabled")
+        self.save.configure(state="disabled")
+        self.feedback.configure(text="Checking token with Hugging Face...")
+        threading.Thread(target=self.verify, args=(token,), daemon=True).start()
+
+    def verify(self, token):
+        try:
+            from huggingface_hub import login
+            login(token=token, add_to_git_credential=False, skip_if_logged_in=False)
+        except Exception:
+            # Authentication errors can contain sensitive request details.
+            self.after(0, self.finish, False)
+        else:
+            self.after(0, self.finish, True)
+
+    def finish(self, success):
+        self.busy = False
+        if success:
+            PocketVoice._load_model.cache_clear()
+            self.accepted = True
+            self.destroy()
+            return
+        self.entry.configure(state="normal")
+        self.save.configure(state="normal")
+        self.feedback.configure(text="Could not save the token. Check your token and connection, then retry.")
+        self.entry.focus_set()
+
+
 class AudiobookTab(ttk.Frame):
     def __init__(self, parent, studio_win):
         super().__init__(parent, style="Root.TFrame", padding=0)
@@ -397,6 +510,7 @@ class AudiobookTab(ttk.Frame):
 
     def _set_synthesis_controls(self, enabled):
         state = "normal" if enabled else "disabled"
+        self.studio_win.hf_button.configure(state=state)
         for button in (self.generate_btn, self.sample_btn, self.save_sample_btn):
             button.configure(state=state)
         self.engine_picker.configure(state="readonly" if enabled else "disabled")
@@ -502,7 +616,23 @@ class AudiobookTab(ttk.Frame):
         except Exception as exc:
             self.status_var.set(f"Open folder error: {exc}")
 
+    def _confirm_download(self, sample=False):
+        try:
+            reference = self._get_reference_audio()
+            if not sample and not self._get_text().strip():
+                raise ValueError("No text found to synthesize.")
+            engine = self.engine_var.get()
+            cloning = engine == POCKET_TTS and bool(reference)
+            if needs_download_prompt(engine, cloning):
+                return self.studio_win.hugging_face(download=True, cloning=cloning)
+            return True
+        except ValueError as exc:
+            self.status_var.set(str(exc))
+            return False
+
     def start_generation(self):
+        if not self._confirm_download():
+            return
         self.stop_event.clear()
         self._set_synthesis_controls(False)
         threading.Thread(target=self._generate_speech, daemon=True).start()
@@ -560,6 +690,8 @@ class AudiobookTab(ttk.Frame):
             self._ui(self._set_synthesis_controls, True)
 
     def generate_quick_sample(self):
+        if not self._confirm_download(sample=True):
+            return
         self._stop_playback()
         self.sample_stop_event.clear()
         self._set_synthesis_controls(False)
@@ -736,9 +868,18 @@ class VoiceCloneStudioWindow(tk.Tk):
         header.columnconfigure(0, weight=1)
         ttk.Label(header, text="Voice Clone Studio", style="Title.TLabel").grid(row=0, column=0, sticky="w")
         ttk.Label(header, textvariable=self.device_info_var, style="Sub.TLabel").grid(row=0, column=1, sticky="e")
+        self.hf_button = ttk.Button(header, text="Hugging Face", command=self.hugging_face)
+        self.hf_button.grid(row=0, column=2, padx=(12, 0))
 
         self.audiobook_tab = AudiobookTab(root_frame, self)
         self.audiobook_tab.grid(row=1, column=0, sticky="nsew")
+
+    def hugging_face(self, download=False, cloning=False):
+        dialog = HuggingFaceDialog(self, download, cloning)
+        self.wait_window(dialog)
+        if dialog.accepted and not download:
+            self.audiobook_tab.status_var.set("Hugging Face token saved.")
+        return dialog.accepted
 
     def _detect_device(self):
         try:

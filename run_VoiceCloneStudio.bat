@@ -78,14 +78,6 @@ if not exist .venv\.installed (
         powershell -Command "Expand-Archive -Path ffmpeg.zip -DestinationPath ffmpeg_temp -Force; Move-Item ffmpeg_temp\*\bin\*.exe ffmpeg\ -Force; Remove-Item -Path ffmpeg_temp, ffmpeg.zip -Recurse -Force"
     )
 
-    if exist tests\test_voice.py (
-        echo [System] Downloading model and running quick test synthesis...
-        "%VENV_PYTHON%" -m tests.test_voice
-        if errorlevel 1 (
-            echo [WARNING] Test voice synthesis encountered an issue, but setup will continue.
-        )
-    )
-
     echo installed > .venv\.installed
     echo.
     echo ============================================================
