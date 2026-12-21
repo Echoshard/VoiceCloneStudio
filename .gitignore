@@ -12,6 +12,7 @@ ffmpeg/
 models/
 
 # Generated and temporary audio files
+.voiceclone/
 *.wav
 *.mp3
 quick_sample.wav

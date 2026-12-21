@@ -1,73 +1,66 @@
-# 🎙️ OmniVoice Studio
+# 🎙️ Voice Clone Studio
 
-[![Python 3.9+](https://img.shields.io/badge/Python-3.9+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-D22128?style=for-the-badge)](LICENSE)
 [![OmniVoice Engine](https://img.shields.io/badge/TTS_Engine-OmniVoice-8ec5ff?style=for-the-badge)](https://github.com/k2-fsa/OmniVoice)
 [![CUDA Accelerated](https://img.shields.io/badge/Hardware-CUDA%20Accelerated-green?style=for-the-badge&logo=nvidia)](https://developer.nvidia.com/cuda-zone)
 
-OmniVoice Studio is a unified desktop suite combining high-fidelity **Audiobook Synthesis** and **Video Dubbing** in a single, local application. Powered by state-of-the-art zero-shot diffusion language models, the studio runs entirely locally on your machine with automatic hardware acceleration.
-
----
-
-## ⚡ Main Studios (Tabs)
-
-### 1. 📚 Audiobook Studio
-Turn any book or document into a beautifully narrated audiobook.
-- **Multi-Format Ingestion**: Load PDF, EPUB, or raw text files.
-- **Reference Audio Clipping**: Select any audio file and use the built-in **`✂ Clip 30s`** tool to trim it to 30 seconds max for clean voice cloning.
-- **Automated MP3 Compilation**: Automatically resamples, builds, and merges sentences into a single, high-fidelity MP3.
-- **Stop & Resume**: Save your progress and resume generation from any sentence index.
-
-### 2. 🎬 Video Dubbing Studio
-Dub videos in any target voice using subtitle timelines.
-- **Voice Extraction & Cloning**: Automatically extracts original audio chunks matching subtitle timestamps and uses them as reference clips to clone the speaker's voice.
-- **Embedded Subtitles**: Automatically detects and extracts text-based embedded subtitle tracks from video files.
-- **Sync & Mixing Control**:
-  - **Auto-stretch**: Automatically adjusts voice playback speed using FFmpeg `atempo` to fit subtitle timings.
-  - **Ducking**: Automatically lowers background video volume during speech segments with smooth 100ms volume fade ramps to prevent pops and clicks.
-- **Sub-section Previewing**: Test and preview your dubbing setup on a 1-5 minute slice starting from any specific timestamp.
-
----
+Voice Clone Studio is a local desktop audiobook generator with two speech engines. Load PDF, EPUB, or text files, preview or clone a voice, and render WAV chunks or combine them into one MP3.
 
 ## 🚀 Setup & Launch
 
-OmniVoice Studio features a simple, single-click setup and launch process:
+Voice Clone Studio features a simple, single-click setup and launch process:
 
-1. Double-click **`run_omniStudio.bat`** to launch OmniVoice Studio. On first run, it will automatically:
+1. Double-click **`run_VoiceCloneStudio.bat`** to launch Voice Clone Studio. On first run, it will automatically:
    - Initialize an isolated Python Virtual Environment (`.venv`).
    - Query your GPU hardware/drivers and install the optimal matching CUDA-accelerated (`cu130`, `cu128`, `cu126`, `cu124`, `cu121`, `cu118`) or CPU-only PyTorch build with automatic fallback.
    - Download and configure isolated **FFmpeg** bin utilities in the project directory.
-   - Install all required libraries (PyMuPDF, EbookLib, BeautifulSoup4, soundfile, numpy, omnivoice, etc.).
+   - Install OmniVoice 0.2.1, Pocket TTS 4.0.1, and the document and audio libraries.
    - Perform a quick model verification and launch the desktop interface.
 2. If you ever change GPU drivers or want to reconfigure your PyTorch installation, simply run **`reinstall_gpu_torch.bat`**.
-3. The desktop studio will launch in a sleek dark theme tailored for high productivity.
+3. Existing installs pick up the new engine the next time you run the launcher. Pocket TTS downloads its model on first use.
 
 ---
 
-## 🎯 Getting One Consistent Voice (Sample → Save → Generate)
+## Choose an Engine
 
-The built-in preset voices are *generated*, not fixed recordings. Without reference audio, audiobook generation and dubbing automatically create one voice for the selected profile and reuse it for every chunk or subtitle. This generated reference is cached in `voice_anchors/` and reused on retries, resume, and later sessions; you do not need to supply a recording. A fixed seed alone does not keep the same speaker across different text.
+- **OmniVoice** is the default. It supports multilingual narration, CUDA or CPU, and voice design. In **Generate**, choose a profile and use **Sample** to audition it, or generate the book directly. The studio caches a voice reference for the profile in `voice_anchors/` and reuses it across chunks.
+- **Pocket TTS** uses Kyutai's full-size October 2026 English model on CPU. Choose a built-in voice under **Presets**, or use **Clone** with your own reference audio. The studio prepares the reference once per job and reuses the voice state across chunks.
 
-To choose a particular voice yourself, use the **audition workflow**:
+With either engine, **Clone** accepts WAV or MP3. **Clip 30s** makes a shorter reference when needed. **Sample** previews the current voice, and **Save Sample** writes `saved_voice.wav` to the output folder and selects it as the clone reference.
 
-1. Select **Generate** in Voice Settings, then click **🔊 Sample** — Plays a short clip in a brand-new **random voice** every time you click it. Adjust the Voice Profile (gender, age, pitch, accent) and Steps first if you want to steer the general character, then keep clicking **Sample** until you hear a voice you like. The small **`⏹`** button beside it stops playback early.
-2. **💾 Save Sample** — When you like the voice you just heard, click this. It saves that exact clip as **`saved_voice.wav`** in your output folder, sets it as the **Reference Audio**, and selects **Clone**.
-3. **▶ Generate** — The book is now produced by *cloning* your saved voice, so every sentence uses the same consistent voice from start to finish.
+For Pocket TTS cloning, accept the [Kyutai model terms](https://huggingface.co/kyutai/pocket-tts), run `.venv\Scripts\hf.exe auth login` from the project directory, then restart the studio. The built-in presets can also run with the public model weights.
 
-> [!TIP]
-> - The saved voice lives at `saved_voice.wav` in your output directory. To reuse it later (or in another session), just put that file path in the **Ref Audio** field — no need to re-sample.
-> - Want a different voice? Click **Sample** again to audition new ones, then **Save Sample** to replace the reference.
-> - Bringing your own voice? Skip sampling entirely — load any clip into **Ref Audio** (use **`✂ Clip 30s`** to trim it) and **Generate** clones that instead.
+## Generate and Resume
 
----
+Choose an output directory and click **Generate**. **Stop** leaves completed WAVs available for resume. To continue, use the same text, voice, engine, and **Sentences / chunk** setting with **Overwrite WAVs** off. Pocket TTS uses its own WAV filenames and defaults to `final_output_pocket.mp3`. **Combine MP3** uses FFmpeg to merge a complete run.
 
-## 🖱️ Settings & Synthesis Options
+## Command line
 
-- **Voice Settings**: **Clone** is selected by default and contains the reference audio field, Browse, and Clip 30s. **Generate** contains four voice design fields: gender, age, pitch, and accent. Leaving fields blank lets the model infer them naturally. Samples and audiobook generation use the selected tab.
-- **Synthesis Parameters**: Adjust temperature (0.1 to 2.0), diffusion step counts (4 to 32), and speed scaling directly.
-- **Full-Width Controls**: A unified controls bar at the bottom spans the screen, featuring utility commands on the left and action buttons (**`Generate`** / **`Start Dubbing`** and **`Stop`**) on the far right.
+After the initial setup, run `VoiceClone.bat` from PowerShell. It uses the studio's virtual environment and resolves paths from your current folder. You can also call `.\.venv\Scripts\python.exe cli.py` with the same arguments.
 
----
+```powershell
+.\VoiceClone.bat --help
+.\VoiceClone.bat --engine pocket --preset alba --text "Welcome to the show." --output hello.wav
+.\VoiceClone.bat --engine omnivoice --voice narrator.wav --input book.epub --output book.mp3
+.\VoiceClone.bat --engine pocket --voice narrator.mp3 --input chapter1.txt chapter2.pdf --output chapters --format wav
+.\VoiceClone.bat --input ".\Books" --output ".\Audiobooks" --chunk-size 3 --speed 1.05 --steps 24
+```
+
+OmniVoice and the alba profile are the defaults. Use `--voice` for a recording or `--preset` for a built-in voice. Both engines accept `--chunk-size` from 1 to 10 sentences. OmniVoice also accepts `--speed` from 0.5 to 2 and `--steps` from 4 to 32.
+
+For one input, choose a WAV or MP3 filename. Multiple files or a folder create one output per document, defaulting to MP3. Folder scans include TXT, PDF and EPUB files at the top level. Supply `--format wav` or `--format mp3` to use a destination folder with a single document too.
+
+Press Ctrl+C to interrupt a job. Repeat the command to resume completed chunks from `.voiceclone` beside the destination. The cache matches the text, voice recording and settings. Batch jobs skip existing completed files by name. A single job reports an error if the destination exists. Use `--overwrite` to regenerate everything and replace the output after a successful export.
+
+Progress goes to standard error. Exit codes are 0 for success, 1 for a failed job, 2 for invalid arguments and 130 for a keyboard interrupt handled by Python.
+
+## Tests
+
+Run these commands from the project folder.
+
+- Run the offline unit tests with `.\.venv\Scripts\python.exe -m unittest discover -v`.
+- Run the OmniVoice synthesis check with `.\.venv\Scripts\python.exe -m tests.test_voice`. It downloads the model if needed and writes `tests/test_sampling.wav`.
 
 ## 📄 License & Ethical Policy
 
@@ -77,4 +70,4 @@ This project uses the **OmniVoice** model by k2-fsa under the Apache 2.0 license
 > **Synthetic Voice Ethics Policy**
 > - **Consent First:** Do not clone any individual's voice without their explicit, documented consent.
 > - **Deception Prevention:** Do not use synthetic voices to impersonate public figures, create deepfakes, or generate deceptive media.
-> - **Label Synthetic Output:** Always disclose to listeners that the audiobook/dubbing narration was generated synthetically using AI.
+> - **Label Synthetic Output:** Always disclose to listeners that the audiobook narration was generated synthetically using AI.

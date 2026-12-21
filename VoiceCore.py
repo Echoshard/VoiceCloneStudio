@@ -264,8 +264,13 @@ def prepare_ref_audio(ref_audio_path):
         # and end with clean silence so the model doesn't "continue" into a breath.
         data, samplerate = cut_reference_at_silence(ref_audio_path)
 
-        temp_file = os.path.abspath("temp_omnivoice_ref.wav")
-        sf.write(temp_file, data, samplerate, subtype="PCM_16")
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as handle:
+            temp_file = handle.name
+        try:
+            sf.write(temp_file, data, samplerate, subtype="PCM_16")
+        except Exception:
+            os.remove(temp_file)
+            raise
         return temp_file
     except Exception as exc:
         print(f"[VoiceCore] [Warning] Failed to process reference audio: {exc}. Using raw file.")
@@ -419,7 +424,7 @@ def get_voice_anchor(instruct, status_cb=None):
 
 def synthesize_audio(text, out_path, voice=None, ref_audio_path=None, ref_text=None, speed=1.0, num_step=32, seed=None, status_cb=None, stop_event=None, prepare_ref=True):
     temp_ref = prepare_ref_audio(ref_audio_path) if prepare_ref else ref_audio_path
-    cleanup_ref = temp_ref if prepare_ref else None
+    cleanup_ref = temp_ref if prepare_ref and temp_ref != ref_audio_path else None
     try:
         raw_instruct = OMNIVOICE_PRESETS.get(voice.lower(), voice) if voice else OMNIVOICE_PRESETS["alba"]
         instruct = filter_instruct(raw_instruct)

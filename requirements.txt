@@ -1,10 +1,12 @@
 numpy
+filelock
 PyMuPDF
 requests
 beautifulsoup4
 EbookLib
 soundfile
-omnivoice
+omnivoice==0.2.1
+pocket-tts==4.0.1
 
 # Note: torch and torchaudio are omitted here because they are dynamically installed 
-# by the launcher (run_omniStudio.bat / detect_cuda.py) based on your system's CUDA GPU capabilities.
+# by the launcher (run_VoiceCloneStudio.bat / detect_cuda.py) based on your system's CUDA GPU capabilities.

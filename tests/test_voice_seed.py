@@ -1,6 +1,6 @@
 """Seed regressions without downloading or running the speech model.
 
-Run with: .venv/Scripts/python.exe -m unittest test_voice_seed -v
+Run with: .venv/Scripts/python.exe -m unittest tests.test_voice_seed -v
 """
 
 import contextlib

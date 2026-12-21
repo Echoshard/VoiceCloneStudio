@@ -212,7 +212,7 @@ def install_candidate(torch_packages, wheel, index_url, label, is_gpu_candidate)
 def main():
     ensure_temp_dir()
     print("============================================================")
-    print("   OmniVoice Studio - Hardware & PyTorch Detection")
+    print("   Voice Clone Studio - Hardware & PyTorch Detection")
     print("============================================================")
     
     has_nv, cuda_ver = get_cuda_info()

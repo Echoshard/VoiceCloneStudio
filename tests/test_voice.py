@@ -1,22 +1,16 @@
+"""Run the model smoke test with python -m tests.test_voice."""
+
 import os
 import sys
 
-# Ensure current directory is in sys.path
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import VoiceCore
 
-try:
-    import VoiceCore
-except ImportError as e:
-    print(f"[Test ERROR] Failed to import VoiceCore: {e}")
-    sys.exit(1)
 
 def run_test():
     print("============================================================")
     print("   OmniVoice Model Download & Test Synthesis")
     print("============================================================")
     
-    # Set Hugging Face home directory to local models folder (backup check)
-    os.environ["HF_HOME"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
     print(f"HF_HOME set to: {os.environ['HF_HOME']}")
     
     print("\n[1/2] Loading OmniVoice model (will download ~2.5GB if not cached)...")
@@ -35,8 +29,8 @@ def run_test():
         sys.exit(1)
         
     print("\n[2/2] Generating test sample audio (random/default voice)...")
-    test_text = "Hello! OmniVoice Studio is successfully set up and ready to generate high-fidelity audiobooks."
-    output_file = "test_sampling.wav"
+    test_text = "Hello! Voice Clone Studio is successfully set up and ready to generate high-fidelity audiobooks."
+    output_file = os.path.join(os.path.dirname(__file__), "test_sampling.wav")
     
     # We use num_step=8 here for a faster test run during the setup process
     synthesis_success = VoiceCore.synthesize_audio(

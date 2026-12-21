@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
-title "OmniVoice Studio - GPU PyTorch Reinstaller"
+title "Voice Clone Studio - GPU PyTorch Reinstaller"
 
 REM Editable GPU install knobs:
 REM   auto    = choose dynamically from nvidia-smi / driver CUDA version
@@ -38,7 +38,7 @@ if not exist "%VENV_PYTHON%" (
 )
 
 echo ============================================================
-echo   OmniVoice Studio - GPU PyTorch Repair Tool
+echo   Voice Clone Studio - GPU PyTorch Repair Tool
 echo ============================================================
 echo.
 echo This tool will:
@@ -70,6 +70,6 @@ echo ============================================================
 echo   SUCCESS: PyTorch Configuration Complete!
 echo ============================================================
 echo.
-echo You can now launch OmniVoice Studio using run_omniStudio.bat
+echo You can now launch Voice Clone Studio using run_VoiceCloneStudio.bat
 echo.
 pause
